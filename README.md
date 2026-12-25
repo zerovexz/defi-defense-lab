@@ -62,7 +62,7 @@ every bit of collateral it just bought, borrows against that inflated
 valuation, and repays the flash loan out of the proceeds. Against the
 vulnerable pool this nets a clean profit and the amount borrowed is more
 than 5x what the exact same collateral was worth *before* the pump. Against
-the secure pool, the identical attack reverts three separate ways depending
+the secure pool, the identical attack reverts in two different ways depending
 on the pool's state: no price history recorded yet (`InsufficientPriceHistory`),
 or a deviation check that rejects it even when a stale TWAP already exists
 (`PriceDeviationTooHigh`) - and a legitimate borrower who deposits real
@@ -118,12 +118,17 @@ readable in one sitting.
 
 ## A note on how this was built
 
-I designed the three bug classes and the shape of this repo, and built it
-working with Claude (Anthropic's AI) as a pair-programming tool - it wrote
-most of the Solidity, I reviewed it and ran it rather than just accepting
-the output. Every claim in this README is something `forge test` actually
-verifies in this repo, not something the AI asserted; if you want to check,
-clone it and run the tests yourself.
+I directed this project: I asked for a DeFi defense repo and published it.
+Claude (Anthropic's AI) chose the three bug classes, wrote the contracts, the
+tests, the CI and this README, and ran the tests. To check the results, clone
+the repo and run `forge test` yourself.
+
+## Known issue
+
+`SecureLendingPool.recordObservation()` does not enforce `MIN_PERIOD`, although
+a comment in the contract says it does. Observations recorded too close
+together leave borrowing disabled until a properly spaced one arrives. Claude
+found this on review; it is not fixed yet.
 
 ## License
 
