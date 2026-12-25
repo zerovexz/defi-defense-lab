@@ -7,9 +7,8 @@ one with the bug, one fixed - exercised by Foundry tests that actually run
 the exploit against the broken one and confirm the fix holds against the
 identical attack.
 
-This isn't a vulnerability list or a writeup. Every claim below is backed by
-`forge test` passing in this repo, right now, at the commit you're reading -
-not by anyone having said so.
+The three case studies are backed by `forge test` passing in this repo. The
+detector and incident notes further down state their own evidence and limits.
 
 ```
 12 tests passed, 0 failed (3 test suites)
@@ -108,20 +107,28 @@ classes under test, surfaced by a generic linter instead of a hand-written
 exploit. CI enforces this split: any other finding on `src/secure/` or
 `src/mocks/` fails the build.
 
+## Detection and incident notes
+
+- [`detector/`](detector/README.md): flags sharp price moves in Uniswap V2
+  style pools from public logs, with measured alert counts and its limits.
+- [`docs/incidents.md`](docs/incidents.md): three past incidents, how each
+  could be detected and prevented, with sources.
+
 ## What's deliberately not here
 
-No deployment scripts, no mainnet fork tests against a real protocol, no
-monitoring/detection tooling. This repo's scope is narrow on purpose: prove
-each bug class with a real exploit, prove each fix holds against the
-identical attack, and keep the whole thing small enough that every line is
-readable in one sitting.
+No deployment scripts and no mainnet fork tests against real protocols.
 
-## A note on how this was built
+## Credits: AI-assisted defense work
 
-I directed this project: I asked for a DeFi defense repo and published it.
-Claude (Anthropic's AI) chose the three bug classes, wrote the contracts, the
-tests, the CI and this README, and ran the tests. To check the results, clone
-the repo and run `forge test` yourself.
+This repo is an example of using AI for DeFi defense.
+
+- **Claude (Anthropic's AI)** chose the bug classes, wrote the contracts, tests,
+  detector, incident notes, CI and documentation, ran them, and found the known
+  issue below.
+- **zerovexz** directed the project: set the goal, chose what to build and
+  published it.
+
+To check the results, clone the repo and run the tests yourself.
 
 ## Known issue
 

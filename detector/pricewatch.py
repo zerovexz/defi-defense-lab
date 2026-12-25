@@ -1,0 +1,125 @@
+"""Flag transactions that move a Uniswap V2 style pool's price sharply.
+
+Read-only: it only reads public `Sync` event logs. Standard library only.
+"""
+
+import argparse
+import json
+import sys
+import urllib.request
+from dataclasses import dataclass
+
+SYNC_TOPIC = "0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"
+CHUNK = 500
+
+
+@dataclass(frozen=True)
+class Alert:
+    block: int
+    tx: str
+    move_bps: float  # largest move away from the pre-transaction price
+    end_bps: float  # where the price sat when the transaction finished
+    restored: bool  # moved and came back inside the same transaction
+
+
+def decode(log):
+    """Return (block, log_index, tx_hash, price) or None for an empty pool."""
+    data = log["data"][2:]
+    reserve0, reserve1 = int(data[:64], 16), int(data[64:128], 16)
+    if reserve0 == 0 or reserve1 == 0:
+        return None
+    return (
+        int(log["blockNumber"], 16),
+        int(log["logIndex"], 16),
+        log["transactionHash"],
+        reserve1 / reserve0,
+    )
+
+
+def scan(logs, threshold_bps):
+    """Compare every transaction's prices with the price just before it.
+
+    The first transaction seen only sets the starting price.
+    """
+    events = sorted(e for e in map(decode, logs) if e)
+    txs = []  # [(block, tx, [prices])] in chain order
+    for block, _, tx, price in events:
+        if txs and txs[-1][1] == tx:
+            txs[-1][2].append(price)
+        else:
+            txs.append((block, tx, [price]))
+
+    alerts = []
+    for (_, _, before), (block, tx, prices) in zip(txs, txs[1:]):
+        reference = before[-1]
+        moves = [(p / reference - 1) * 10_000 for p in prices]
+        peak = max(moves, key=abs)
+        if abs(peak) >= threshold_bps:
+            restored = abs(moves[-1]) < threshold_bps / 2
+            alerts.append(Alert(block, tx, peak, moves[-1], restored))
+    return alerts
+
+
+def rpc(url, method, params):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    request = urllib.request.Request(
+        url,
+        body.encode(),
+        {"Content-Type": "application/json", "User-Agent": "pricewatch"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        reply = json.load(response)
+    if "error" in reply:
+        raise RuntimeError(reply["error"])
+    return reply["result"]
+
+
+def fetch_logs(url, pair, first, last):
+    logs = []
+    for start in range(first, last + 1, CHUNK):
+        logs += rpc(
+            url,
+            "eth_getLogs",
+            [
+                {
+                    "address": pair,
+                    "topics": [SYNC_TOPIC],
+                    "fromBlock": hex(start),
+                    "toBlock": hex(min(start + CHUNK - 1, last)),
+                }
+            ],
+        )
+    return logs
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rpc", required=True, help="Ethereum JSON-RPC URL")
+    parser.add_argument("--pair", required=True, help="Uniswap V2 style pair address")
+    parser.add_argument("--blocks", type=int, default=1000, help="how far back to look")
+    parser.add_argument("--to-block", type=int, help="last block (default: latest)")
+    parser.add_argument("--threshold-bps", type=float, default=300)
+    args = parser.parse_args(argv)
+
+    try:
+        last = args.to_block or int(rpc(args.rpc, "eth_blockNumber", []), 16)
+        first = last - args.blocks + 1
+        logs = fetch_logs(args.rpc, args.pair, first, last)
+    except (OSError, RuntimeError) as error:
+        print(f"RPC request failed: {error}", file=sys.stderr)
+        return 1
+
+    alerts = scan(logs, args.threshold_bps)
+    for alert in alerts:
+        kind = "moved and restored" if alert.restored else "moved"
+        print(f"block {alert.block} {alert.tx} {kind} {alert.move_bps:+.0f} bps")
+    transactions = len({log["transactionHash"] for log in logs})
+    print(
+        f"blocks {first}-{last}: {transactions} transactions touched the pool, "
+        f"{len(alerts)} alerts at {args.threshold_bps:g} bps"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

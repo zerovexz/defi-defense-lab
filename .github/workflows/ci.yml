@@ -44,6 +44,13 @@ jobs:
           fi
           echo "No findings on src/secure or src/mocks."
 
+  detector:
+    name: detector tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s detector -v
+
   format:
     name: forge fmt --check
     runs-on: ubuntu-latest
