@@ -31,11 +31,14 @@ jobs:
         run: |
           # The secure/ and mocks/ contracts are the reference
           # implementations; they should be free of forge's own static
-          # findings. The vulnerable/ ones intentionally are not - that's
-          # what the tests exercise - so only src/secure and src/mocks are
+          # findings (a few accepted, explicitly suppressed and justified
+          # false positives aside - see the forge-lint disable comments in
+          # SecureVault.sol, SecureLendingPool.sol and MockPair.sol). The
+          # vulnerable/ ones intentionally are not - that is what the
+          # exploit tests exercise - so only src/secure and src/mocks are
           # held to a zero-warning bar here.
           forge build --force > /tmp/build.log 2>&1 || true
-          if grep -E "src/secure/|src/mocks/" /tmp/build.log; then
+          if grep -e "src/secure/" -e "src/mocks/" /tmp/build.log; then
             echo "Lint findings on the reference (secure/mocks) contracts - see above."
             exit 1
           fi

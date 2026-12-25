@@ -70,6 +70,11 @@ contract SecureLendingPool {
         lastObservation = Observation(ts, cumulative);
         if (prevObservation.timestamp != 0) hasTwoObservations = true;
 
+        // The event necessarily reports values read from pair.sync() above,
+        // so it cannot be moved earlier; sync() only ever updates the
+        // accumulator and never moves funds, so there is nothing here for
+        // a reentrant call to exploit through log reordering.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit ObservationRecorded(ts, cumulative);
     }
 

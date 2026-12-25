@@ -37,6 +37,10 @@ contract MockPair {
     constructor(MockERC20 _token0, MockERC20 _token1) {
         token0 = _token0;
         token1 = _token1;
+        // Truncating to uint32 is the same choice real Uniswap V2 pairs
+        // make: it does not overflow until year 2106, which is the
+        // accepted tradeoff this mock is deliberately mirroring.
+        // forge-lint: disable-next-line(unsafe-typecast)
         blockTimestampLast = uint32(block.timestamp);
     }
 
@@ -118,6 +122,8 @@ contract MockPair {
     /// @dev Called before every reserve change so the accumulator always
     /// reflects the price that was active up to `block.timestamp`.
     function _update() internal {
+        // Same accepted uint32 timestamp truncation as the constructor.
+        // forge-lint: disable-next-line(unsafe-typecast)
         uint32 blockTimestamp = uint32(block.timestamp);
         uint32 timeElapsed = blockTimestamp - blockTimestampLast;
         if (timeElapsed > 0 && reserve0 > 0) {

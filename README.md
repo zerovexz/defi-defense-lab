@@ -96,12 +96,17 @@ forge test -vvv
 ```
 
 `forge build` also runs Foundry's own static checks. `src/secure/` and
-`src/mocks/` build with zero findings; `src/vulnerable/` build with several -
-on purpose, since those findings (unchecked ETH transfer before a balance
-update, unchecked ERC20 return values, a missing zero-address check) *are*
-largely the same bug classes under test, surfaced by a generic linter
-instead of a hand-written exploit. CI enforces this split: a finding on
-`src/secure/` or `src/mocks/` fails the build.
+`src/mocks/` build clean, aside from three spots where the linter's generic
+heuristic genuinely does not apply - each has a `forge-lint: disable-next-line`
+comment explaining why, right above the line (a `uint32` timestamp truncation
+mirroring real Uniswap V2 pairs, and two reentrancy-shaped findings on code
+that is already past the point an attacker's reentrancy would matter).
+`src/vulnerable/` builds with several real findings - on purpose, since
+those (unchecked ETH transfer before a balance update, unchecked ERC20
+return values, a missing zero-address check) *are* largely the same bug
+classes under test, surfaced by a generic linter instead of a hand-written
+exploit. CI enforces this split: any other finding on `src/secure/` or
+`src/mocks/` fails the build.
 
 ## What's deliberately not here
 

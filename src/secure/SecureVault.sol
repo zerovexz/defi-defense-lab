@@ -44,6 +44,13 @@ contract SecureVault {
         balanceOf[msg.sender] = 0;
         emit Withdrawn(msg.sender, amount);
 
+        // The linter flags this as an uncapped ETH transfer ahead of the
+        // guard variable's own reset - that reset happens in the modifier
+        // after `_` returns, by design, on every nonReentrant function.
+        // The actual protection already happened above: balanceOf is
+        // zero, so a reentrant call reverts on the check above before it
+        // can read or move anything.
+        // forge-lint: disable-next-line(reentrancy-eth)
         (bool ok,) = msg.sender.call{ value: amount }("");
         if (!ok) revert TransferFailed();
     }
