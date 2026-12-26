@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 SYNC_TOPIC = "0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"
 CHUNK = 500
+GET_RESERVES = "0x0902f1ac"
 
 
 @dataclass(frozen=True)
@@ -24,25 +25,34 @@ class Alert:
 
 def decode(log):
     """Return (block, log_index, tx_hash, price) or None for an empty pool."""
-    data = log["data"][2:]
-    reserve0, reserve1 = int(data[:64], 16), int(data[64:128], 16)
-    if reserve0 == 0 or reserve1 == 0:
+    price = price_of(log["data"])
+    if price is None:
         return None
     return (
         int(log["blockNumber"], 16),
         int(log["logIndex"], 16),
         log["transactionHash"],
-        reserve1 / reserve0,
+        price,
     )
 
 
-def scan(logs, threshold_bps):
+def price_of(data):
+    """Price from reserve0 and reserve1, as laid out by Sync and getReserves."""
+    reserve0, reserve1 = int(data[2:66], 16), int(data[66:130], 16)
+    if reserve0 == 0 or reserve1 == 0:
+        return None
+    return reserve1 / reserve0
+
+
+def scan(logs, threshold_bps, baseline=None):
     """Compare every transaction's prices with the price just before it.
 
-    The first transaction seen only sets the starting price.
+    `baseline` is the price before the first log. Without it the first
+    transaction only sets the starting price and is never judged.
     """
     events = sorted(e for e in map(decode, logs) if e)
-    txs = []  # [(block, tx, [prices])] in chain order
+    # [(block, tx, [prices])] in chain order
+    txs = [(None, None, [baseline])] if baseline else []
     for block, _, tx, price in events:
         if txs and txs[-1][1] == tx:
             txs[-1][2].append(price)
@@ -55,9 +65,10 @@ def scan(logs, threshold_bps):
         moves = [(p / reference - 1) * 10_000 for p in prices]
         peak = max(moves, key=abs)
         if abs(peak) >= threshold_bps:
-            # Relative to the peak: fees and other trades leave a residue that
-            # can exceed any fixed threshold (263 bps in the Warp attack).
-            restored = abs(moves[-1]) < abs(peak) / 10
+            # Both limits matter. Warp ended 263 bps off, above a 100 bps
+            # threshold. Cheese Bank undid 99.99% of its move and still ended
+            # 152% above the start.
+            restored = abs(moves[-1]) < min(abs(peak) / 10, 1000)
             alerts.append(Alert(block, tx, peak, moves[-1], restored))
     return alerts
 
@@ -94,6 +105,12 @@ def fetch_logs(url, pair, first, last):
     return logs
 
 
+def price_at(url, pair, block):
+    """The pool's price at the end of `block`. Old blocks need an archive node."""
+    call = {"to": pair, "data": GET_RESERVES}
+    return price_of(rpc(url, "eth_call", [call, hex(block)]))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rpc", required=True, help="Ethereum JSON-RPC URL")
@@ -111,10 +128,22 @@ def main(argv=None):
         print(f"RPC request failed: {error}", file=sys.stderr)
         return 1
 
-    alerts = scan(logs, args.threshold_bps)
+    try:
+        baseline = price_at(args.rpc, args.pair, first - 1)
+    except (OSError, RuntimeError, ValueError):
+        baseline = None
+        print(
+            "warning: no price before the range, so its first transaction is not checked",
+            file=sys.stderr,
+        )
+
+    alerts = scan(logs, args.threshold_bps, baseline)
     for alert in alerts:
         kind = "moved and restored" if alert.restored else "moved"
-        print(f"block {alert.block} {alert.tx} {kind} {alert.move_bps:+.0f} bps")
+        print(
+            f"block {alert.block} {alert.tx} {kind} {alert.move_bps:+.0f} bps, "
+            f"ended {alert.end_bps:+.0f} bps"
+        )
     transactions = len({log["transactionHash"] for log in logs})
     print(
         f"blocks {first}-{last}: {transactions} transactions touched the pool, "

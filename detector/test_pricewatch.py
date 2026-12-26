@@ -37,6 +37,17 @@ class ScanTest(unittest.TestCase):
         [alert] = scan(logs, 300)
         self.assertTrue(alert.restored)
 
+    def test_baseline_lets_the_first_transaction_be_judged(self):
+        attack = [sync(5, 0, "0xa", 1, 2)]
+        self.assertEqual(scan(attack, 300), [])
+        (alert,) = scan(attack, 300, baseline=1.0)
+        self.assertEqual(alert.tx, "0xa")
+
+    def test_large_leftover_is_not_restored_however_high_the_peak(self):
+        logs = [sync(5, 0, "0xa", 1, 1000), sync(5, 1, "0xa", 2, 5)]
+        (alert,) = scan(logs, 300, baseline=1.0)
+        self.assertFalse(alert.restored)
+
     def test_logs_may_arrive_out_of_order(self):
         logs = [sync(2, 0, "b", 500, 20_000), sync(1, 0, "a", 1000, 10_000)]
         self.assertEqual([a.tx for a in scan(logs, 300)], ["b"])

@@ -24,23 +24,32 @@ see [`docs/alert_triage.md`](../docs/alert_triage.md). All 4 were real large
 price moves and none were attacks: two were ordinary large swaps, and one
 multi-protocol arbitrage route produced the other two.
 
-## Replayed against a real attack
+## Replayed against real attacks
 
-The Warp Finance attack of December 2020, on the Uniswap V2 DAI/WETH pair,
-blocks 11473280 to 11473350 (59 transactions touched the pool):
+Both on Uniswap V2 pairs, from saved chain data (`test_replay.py`):
 
-- One alert at 100, 300 and 1000 bps: the
-  [attack transaction](https://etherscan.io/tx/0x8bb8dc5c7c830bac85fa48acad2505e9300a91c3ff239c9517d0cae33b595090),
-  with a peak move of about +200,000 bps.
-- The first run found a bug. The attack ended 263 bps from where it started,
-  so at 100 and 300 bps it was not labelled "moved and restored". The rule was
-  changed to compare the leftover with the peak, not with the threshold.
+| Attack | Blocks | Transactions on the pool | Alerts at 100 to 3000 bps |
+|---|---|---|---|
+| [Warp Finance](https://etherscan.io/tx/0x8bb8dc5c7c830bac85fa48acad2505e9300a91c3ff239c9517d0cae33b595090), Dec 2020 | 11473280-11473350 | 59 | 1, the attack |
+| [Cheese Bank](https://etherscan.io/tx/0x600a869aa3a259158310a233b815ff67ca41eab8961a49918c2031297a02f1cc), Nov 2020 | 11205348-11205668 | 1 | 1, the attack |
 
-`test_warp_replay.py` repeats this offline from saved chain data.
+Each replay found a bug:
 
-Read this narrowly: it is one attack, the window was chosen knowing where the
-attack was, the 10% restore rule was set after seeing it, and the detector
-only reports a transaction after it is mined, so it could not have stopped it.
+- Warp: the attack ended 263 bps from its start and was not labelled
+  "moved and restored".
+- Cheese Bank: **the first run missed the attack.** It was the only transaction
+  on the pool in the range, and the first transaction was used as the starting
+  price instead of being judged. The detector now reads the price just before
+  the range with `getReserves`.
+- Cheese Bank also showed that the new Warp label rule was wrong: it called a
+  price that ended 152% higher "restored".
+
+Read this narrowly. Both attacks were chosen and located in advance, and the
+rules were fixed after seeing them, so neither is now an unseen test. The
+Cheese Bank range holds no other trades, so it says nothing about false alarms.
+Alerts arrive after a transaction is mined, so nothing is prevented. Reading an
+old starting price needs an archive node; without one the tool warns that the
+first transaction is not checked.
 
 ## Limits
 

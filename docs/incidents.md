@@ -41,7 +41,7 @@ reserves. Warp relaunched with Chainlink oracles.
 
 **Would `detector/` catch it?** Yes, after the fact. Replayed on the DAI/WETH
 pair's real logs it raises one alert, on the attack transaction. See
-[the replay](../detector/README.md#replayed-against-a-real-attack).
+[the replay](../detector/README.md#replayed-against-real-attacks).
 
 Sources: [SlowMist analysis](https://slowmist.medium.com/analysis-of-warp-finance-hacked-incident-cb12a1af74cc),
 [rekt](https://rekt.news/warp-finance-rekt),
