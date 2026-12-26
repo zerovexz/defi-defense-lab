@@ -51,6 +51,41 @@ Alerts arrive after a transaction is mined, so nothing is prevented. Reading an
 old starting price needs an archive node; without one the tool warns that the
 first transaction is not checked.
 
+## Six attacks it had never seen
+
+The rules above were written while looking at the attacks. To test them
+properly, `evaluate.py` runs them on six more, listed by
+[DeFiHackLabs](https://github.com/SunWeb3Sec/DeFiHackLabs) as price
+manipulation or sharp moves involving a Uniswap V2 or SushiSwap pool. The list
+and the rules were fixed before any of the six was run. Each pool the attack
+touched is scored over the 10,000 blocks before it, at 300 bps.
+
+`--adaptive` additionally requires a move three times larger than the pool's
+usual large move.
+
+| Attack | Fixed rule | Adaptive rule |
+|---|---|---|
+| Indexed Finance, 2021 (8 pools) | caught, 18 earlier alerts | caught, 15 |
+| Sushi-Badger-Digg, 2021 (3 pools) | caught, 19 | caught, 16 |
+| SNOOD, 2022 | caught, 1 | caught, 1 |
+| Circle, 2022 (first) | **missed** | **missed** |
+| Circle, 2022 (second) | **missed** | **missed** |
+| MEVBOT a47b, 2022 | **missed** | **missed** |
+
+- **Caught 3 of 6.** In the three misses no pool price moved by 10 bps, so a
+  price-move rule cannot see them at any useful threshold.
+- **The adaptive rule helped much less than hoped.** It cuts alerts on the
+  Inverse case, which it was tuned on, from 40 to 14, but on these unseen cases
+  only from 38 to 32. It lost no detection.
+- "Earlier alerts" are not all shown to be false. They have not been
+  investigated one by one.
+- Six is a small sample, taken from one public list.
+
+```bash
+python detector/evaluate.py          # from saved data
+python detector/evaluate.py --fetch  # download it again
+```
+
 ## A third attack, run without changes
 
 Inverse Finance, April 2022: the attack was flagged one block before the loans,
@@ -59,6 +94,10 @@ along with 39 other alerts at 300 bps on the same thin pool.
 
 ## Limits
 
+- It only sees price moves. Attacks that leave the pool price alone are
+  invisible to it.
+- The adaptive rule can be raised on purpose: enough large trades before an
+  attack make the attack look usual.
 - An alert means a sharp move, not an attack. Ordinary large trades trigger it,
   and this is exactly what happened in every alert measured so far.
 - A move and its reversal split across two transactions show as two alerts and

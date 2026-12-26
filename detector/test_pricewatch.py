@@ -1,6 +1,6 @@
 import unittest
 
-from pricewatch import scan
+from pricewatch import MULTIPLE, WARMUP, scan
 
 
 def sync(block, index, tx, reserve0, reserve1):
@@ -55,6 +55,25 @@ class ScanTest(unittest.TestCase):
     def test_first_transaction_and_empty_pool_are_skipped(self):
         logs = [sync(1, 0, "a", 0, 0), sync(2, 0, "b", 1000, 10_000)]
         self.assertEqual(scan(logs, 300), [])
+
+    def jumpy_pool(self, swings, last_price):
+        """A pool alternating between 1000 and 1050, then one more trade."""
+        logs = [sync(n, 0, str(n), 1000, 1000 if n % 2 else 1050) for n in range(1, swings)]
+        return logs + [sync(swings, 0, "last", 1000, last_price)]
+
+    def test_adaptive_ignores_what_is_usual_for_the_pool(self):
+        logs = self.jumpy_pool(WARMUP + 10, 1100)
+        self.assertEqual(scan(logs, 300)[-1].tx, "last")
+        flagged = [a.tx for a in scan(logs, 300, multiple=MULTIPLE)]
+        self.assertNotIn("last", flagged)
+
+    def test_adaptive_still_flags_an_unusual_move(self):
+        logs = self.jumpy_pool(WARMUP + 10, 9000)
+        self.assertEqual(scan(logs, 300, multiple=MULTIPLE)[-1].tx, "last")
+
+    def test_adaptive_uses_the_fixed_threshold_while_warming_up(self):
+        logs = self.jumpy_pool(5, 1100)
+        self.assertEqual(scan(logs, 300, multiple=MULTIPLE), scan(logs, 300))
 
 
 if __name__ == "__main__":

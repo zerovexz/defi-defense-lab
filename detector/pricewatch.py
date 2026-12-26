@@ -7,11 +7,17 @@ import argparse
 import json
 import sys
 import urllib.request
+from collections import deque
 from dataclasses import dataclass
 
 SYNC_TOPIC = "0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"
 CHUNK = 500
 GET_RESERVES = "0x0902f1ac"
+# The adaptive rule. These were set on the Warp, Cheese Bank and Inverse replays
+# and fixed before evaluate.py fetched any other attack. Do not tune them on it.
+MULTIPLE = 3  # alert only above this many times the pool's usual large move
+HISTORY = 50  # how many earlier price-moving transactions "usual" is taken from
+WARMUP = 20  # with fewer than this, only the fixed threshold applies
 
 
 @dataclass(frozen=True)
@@ -21,6 +27,7 @@ class Alert:
     move_bps: float  # largest move away from the pre-transaction price
     end_bps: float  # where the price sat when the transaction finished
     restored: bool  # moved and came back inside the same transaction
+    usual_bps: float  # 90th percentile of recent moves, 0 while warming up
 
 
 def decode(log):
@@ -44,11 +51,22 @@ def price_of(data):
     return reserve1 / reserve0
 
 
-def scan(logs, threshold_bps, baseline=None):
+def usual_move(history):
+    """The 90th percentile of recent move sizes, or 0 if there are too few."""
+    if len(history) < WARMUP:
+        return 0
+    ordered = sorted(history)
+    return ordered[int(0.9 * (len(ordered) - 1))]
+
+
+def scan(logs, threshold_bps, baseline=None, multiple=0):
     """Compare every transaction's prices with the price just before it.
 
     `baseline` is the price before the first log. Without it the first
     transaction only sets the starting price and is never judged.
+
+    With `multiple` set, a move must also be that many times larger than the
+    pool's own recent moves, so a thin, jumpy pool raises fewer alerts.
     """
     events = sorted(e for e in map(decode, logs) if e)
     # [(block, tx, [prices])] in chain order
@@ -60,16 +78,21 @@ def scan(logs, threshold_bps, baseline=None):
             txs.append((block, tx, [price]))
 
     alerts = []
+    history = deque(maxlen=HISTORY)
     for (_, _, before), (block, tx, prices) in zip(txs, txs[1:]):
         reference = before[-1]
         moves = [(p / reference - 1) * 10_000 for p in prices]
         peak = max(moves, key=abs)
-        if abs(peak) >= threshold_bps:
+        usual = usual_move(history)
+        # Only transactions that moved the price say what is usual.
+        if abs(peak) >= 1:
+            history.append(abs(peak))
+        if abs(peak) >= max(threshold_bps, multiple * usual):
             # Both limits matter. Warp ended 263 bps off, above a 100 bps
             # threshold. Cheese Bank undid 99.99% of its move and still ended
             # 152% above the start.
             restored = abs(moves[-1]) < min(abs(peak) / 10, 1000)
-            alerts.append(Alert(block, tx, peak, moves[-1], restored))
+            alerts.append(Alert(block, tx, peak, moves[-1], restored, usual))
     return alerts
 
 
@@ -118,6 +141,11 @@ def main(argv=None):
     parser.add_argument("--blocks", type=int, default=1000, help="how far back to look")
     parser.add_argument("--to-block", type=int, help="last block (default: latest)")
     parser.add_argument("--threshold-bps", type=float, default=300)
+    parser.add_argument(
+        "--adaptive",
+        action="store_true",
+        help=f"also require {MULTIPLE}x the pool's usual large move",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -137,7 +165,8 @@ def main(argv=None):
             file=sys.stderr,
         )
 
-    alerts = scan(logs, args.threshold_bps, baseline)
+    multiple = MULTIPLE if args.adaptive else 0
+    alerts = scan(logs, args.threshold_bps, baseline, multiple)
     for alert in alerts:
         kind = "moved and restored" if alert.restored else "moved"
         print(

@@ -9,13 +9,15 @@ import { SafeTransfer } from "../lib/SafeTransfer.sol";
 /// instead of a spot read.
 /// @dev Two independent defenses:
 ///   1. TWAP: the price used is averaged between two recorded observations
-///      at least MIN_PERIOD seconds apart. `block.timestamp` cannot move
-///      within one transaction, so no sequence of actions inside a single
-///      transaction can produce two valid observations - the manipulation
-///      and the borrow can no longer share a transaction.
+///      MIN_PERIOD to MAX_WINDOW apart, the newer one at most MAX_WINDOW old.
+///      `block.timestamp` cannot move within one transaction, so one
+///      transaction cannot create the average it borrows against.
 ///   2. Deviation guard: even across several real blocks, if the TWAP and
 ///      the current spot price disagree by more than MAX_DEVIATION_BPS,
 ///      borrowing is refused. Sustained manipulation still gets caught.
+/// Known limit: the average lags the market. Just after a crash, one
+/// transaction can push spot back to it and borrow at the old price, until
+/// MAX_WINDOW has passed. See docs/validation.md.
 contract SecureLendingPool {
     using SafeTransfer for MockERC20;
 
@@ -30,6 +32,8 @@ contract SecureLendingPool {
     uint256 public constant LTV_BPS = 5000;
     uint256 public constant MIN_PERIOD = 30 minutes;
     uint256 public constant MAX_DEVIATION_BPS = 1000; // 10%
+    /// @dev Longest averaging window, and longest age of its newer end.
+    uint256 public constant MAX_WINDOW = 2 hours;
     uint256 private constant BPS_DENOMINATOR = 10_000;
     uint256 private constant Q = 1e18;
 
@@ -44,6 +48,8 @@ contract SecureLendingPool {
     error ObservationPeriodTooShort(uint256 elapsed, uint256 required);
     error PriceDeviationTooHigh(uint256 twap, uint256 spot);
     error ExceedsLoanToValue();
+    error StalePrice(uint256 age, uint256 maximum);
+    error FeeOnTransferUnsupported();
 
     event CollateralDeposited(address indexed account, uint256 amount);
     event Borrowed(address indexed account, uint256 amount, uint256 priceUsed);
@@ -56,15 +62,22 @@ contract SecureLendingPool {
         pair = _pair;
     }
 
-    /// @notice Push a new price observation. Anyone may call this; the
-    /// worst a caller can do is call it too often, which `recordObservation`
-    /// itself rejects below MIN_PERIOD.
+    /// @notice Push a new price observation. Anyone may call this; calls
+    /// made less than MIN_PERIOD after the last observation are ignored.
     function recordObservation() external {
         pair.sync();
         uint32 ts = pair.blockTimestampLast();
         uint256 cumulative = pair.price0CumulativeLast();
 
-        if (ts == lastObservation.timestamp) return; // nothing new this block
+        // Too soon to be useful. Ignoring it stops anyone from shrinking the
+        // window below MIN_PERIOD and blocking borrows. Wraps like the pair.
+        if (lastObservation.timestamp != 0) {
+            uint32 sinceLast;
+            unchecked {
+                sinceLast = ts - lastObservation.timestamp;
+            }
+            if (sinceLast < MIN_PERIOD) return;
+        }
 
         prevObservation = lastObservation;
         lastObservation = Observation(ts, cumulative);
@@ -79,8 +92,13 @@ contract SecureLendingPool {
     }
 
     function depositCollateral(uint256 amount) external {
+        uint256 balanceBefore = collateralToken.balanceOf(address(this));
         collateralOf[msg.sender] += amount;
         collateralToken.safeTransferFrom(msg.sender, address(this), amount);
+        // A token that keeps a fee would otherwise be credited in full.
+        if (collateralToken.balanceOf(address(this)) - balanceBefore < amount) {
+            revert FeeOnTransferUnsupported();
+        }
         emit CollateralDeposited(msg.sender, amount);
     }
 
@@ -113,6 +131,18 @@ contract SecureLendingPool {
             elapsed = uint32(lastObservation.timestamp - prevObservation.timestamp);
         }
         if (elapsed < MIN_PERIOD) revert ObservationPeriodTooShort(elapsed, MIN_PERIOD);
+
+        // Without these, an average from days ago stays usable for ever, and
+        // pushing the spot price back towards it passes the deviation guard.
+        // Truncated on purpose, to wrap the same way as the pair's timestamp.
+        // forge-lint: disable-next-line(unsafe-typecast)
+        uint32 currentTimestamp = uint32(block.timestamp);
+        uint256 age;
+        unchecked {
+            age = currentTimestamp - lastObservation.timestamp;
+        }
+        if (age > MAX_WINDOW) revert StalePrice(age, MAX_WINDOW);
+        if (elapsed > MAX_WINDOW) revert StalePrice(elapsed, MAX_WINDOW);
 
         uint256 cumulativeDiff = lastObservation.priceCumulative - prevObservation.priceCumulative;
         uint256 twap = cumulativeDiff / elapsed;

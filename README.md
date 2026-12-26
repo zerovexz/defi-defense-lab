@@ -50,7 +50,7 @@ can still deposit and withdraw their own funds normally on the secure vault.
 | | |
 |---|---|
 | Vulnerable | [`src/vulnerable/VulnerableLendingPool.sol`](src/vulnerable/VulnerableLendingPool.sol) - values posted collateral off a single, live spot-price read from the AMM pair. |
-| Secure | [`src/secure/SecureLendingPool.sol`](src/secure/SecureLendingPool.sol) - requires a TWAP computed from two recorded observations at least 30 minutes apart, **and** rejects the borrow if the current spot price deviates more than 10% from that TWAP. |
+| Secure | [`src/secure/SecureLendingPool.sol`](src/secure/SecureLendingPool.sol) - requires a TWAP computed from two recorded observations 30 minutes to 2 hours apart, no older than 2 hours, **and** rejects the borrow if the current spot price deviates more than 10% from that TWAP. |
 | Proof | [`test/OracleManipulation.t.sol`](test/OracleManipulation.t.sol) |
 
 [`OracleAttacker`](test/helpers/OracleAttacker.sol) needs no capital of its
@@ -109,10 +109,14 @@ exploit. CI enforces this split: any other finding on `src/secure/` or
 
 ## Triage, detection and incident notes
 
-- [`docs/triage.md`](docs/triage.md): every static analysis finding judged real
+- [`docs/validation.md`](docs/validation.md): 24 Slither findings judged, and
+  three bugs in the "secure" contracts that Slither missed, each proven with a
+  test.
+- [`docs/triage.md`](docs/triage.md): every `forge` linter warning judged real
   or not, with test evidence where stated, plus what the linter missed.
 - [`detector/`](detector/README.md): flags sharp price moves in Uniswap V2
-  style pools from public logs, with measured alert counts and its limits.
+  style pools from public logs. On six past attacks that played no part in its
+  design it caught three; the other three barely moved a price.
 - [`docs/alert_triage.md`](docs/alert_triage.md): every alert the detector
   raised on real mainnet data, traced back to its transaction and judged.
 - [`docs/case_inverse.md`](docs/case_inverse.md): one real attack, detected and
@@ -130,18 +134,18 @@ This repo is an example of using AI for DeFi defense.
 
 - **Claude (Anthropic's AI)** chose the bug classes, wrote the contracts, tests,
   detector, triage, incident notes, CI and documentation, ran them, and found
-  the known issue below.
+  the limit described below.
 - **zerovexz** directed the project: set the goal, chose what to build and
   published it.
 
 To check the results, clone the repo and run the tests yourself.
 
-## Known issue
+## Known limit
 
-`SecureLendingPool.recordObservation()` does not enforce `MIN_PERIOD`, although
-a comment in the contract says it does. Observations recorded too close
-together leave borrowing disabled until a properly spaced one arrives. Claude
-found this on review; it is not fixed yet.
+The average price in `SecureLendingPool` lags the market. Just after a crash,
+one transaction can push the spot price back to the average and borrow at the
+old price, until the window catches up. Limiting the window to 2 hours shortens
+this but does not remove it. See [`docs/validation.md`](docs/validation.md).
 
 ## License
 

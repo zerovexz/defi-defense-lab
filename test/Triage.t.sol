@@ -12,6 +12,10 @@ import { SafeTransfer } from "../src/lib/SafeTransfer.sol";
 
 /// @dev A token that reports failure by returning false instead of reverting.
 contract FalseToken {
+    function balanceOf(address) external pure returns (uint256) {
+        return 0;
+    }
+
     function transfer(address, uint256) external pure returns (bool) {
         return false;
     }
