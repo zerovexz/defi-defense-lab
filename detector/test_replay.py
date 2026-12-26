@@ -1,4 +1,7 @@
-"""Replay two real attacks from saved chain data. See fetch_fixtures.py."""
+"""Replay real attacks from saved chain data.
+
+Fixtures come from fetch_fixtures.py and case_inverse.py.
+"""
 
 import json
 import unittest
@@ -23,6 +26,13 @@ class ReplayTest(unittest.TestCase):
             for threshold in (100, 300, 1000, 3000):
                 with self.subTest(name=name, threshold=threshold):
                     self.assertEqual([a.tx for a in replay(name, threshold)], [attack])
+
+    def test_inverse_attack_is_the_largest_alert_among_many(self):
+        # Run unchanged on a thin pool: it catches the attack and is noisy.
+        alerts = replay("inverse_2022", 300)
+        self.assertEqual(len(alerts), 40)
+        largest = max(alerts, key=lambda a: abs(a.move_bps))
+        self.assertTrue(largest.tx.startswith("0x20a6dcff"))
 
     def test_warp_price_came_back(self):
         (alert,) = replay("warp_2020", 300)

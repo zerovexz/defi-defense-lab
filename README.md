@@ -115,6 +115,8 @@ exploit. CI enforces this split: any other finding on `src/secure/` or
   style pools from public logs, with measured alert counts and its limits.
 - [`docs/alert_triage.md`](docs/alert_triage.md): every alert the detector
   raised on real mainnet data, traced back to its transaction and judged.
+- [`docs/case_inverse.md`](docs/case_inverse.md): one real attack, detected and
+  triaged from chain data, with a script that reproduces the numbers.
 - [`docs/incidents.md`](docs/incidents.md): three past incidents, how each
   could be detected and prevented, with sources.
 

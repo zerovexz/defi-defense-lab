@@ -51,6 +51,12 @@ Alerts arrive after a transaction is mined, so nothing is prevented. Reading an
 old starting price needs an archive node; without one the tool warns that the
 first transaction is not checked.
 
+## A third attack, run without changes
+
+Inverse Finance, April 2022: the attack was flagged one block before the loans,
+along with 39 other alerts at 300 bps on the same thin pool.
+[Case study](../docs/case_inverse.md).
+
 ## Limits
 
 - An alert means a sharp move, not an attack. Ordinary large trades trigger it,
