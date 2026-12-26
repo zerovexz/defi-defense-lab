@@ -2,7 +2,8 @@
 
 Written by Claude (AI) from the public sources linked under each incident.
 These are summaries of secondary reporting and project statements, not
-original research: nothing here was reproduced or checked on chain.
+original research. The only on-chain check is the detector replay on Warp
+Finance; none of the exploits was reproduced.
 
 ## Harvest Finance, October 2020: price manipulation
 
@@ -38,8 +39,9 @@ as a large borrow against its LP token.
 **Prevention.** Value LP tokens from an independent price feed rather than raw
 reserves. Warp relaunched with Chainlink oracles.
 
-**Would `detector/` catch it?** Possibly, since the pool is Uniswap V2 and a
-large swap moves its price. This has not been tested.
+**Would `detector/` catch it?** Yes, after the fact. Replayed on the DAI/WETH
+pair's real logs it raises one alert, on the attack transaction. See
+[the replay](../detector/README.md#replayed-against-a-real-attack).
 
 Sources: [SlowMist analysis](https://slowmist.medium.com/analysis-of-warp-finance-hacked-incident-cb12a1af74cc),
 [rekt](https://rekt.news/warp-finance-rekt),

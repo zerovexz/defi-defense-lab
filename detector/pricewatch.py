@@ -55,7 +55,9 @@ def scan(logs, threshold_bps):
         moves = [(p / reference - 1) * 10_000 for p in prices]
         peak = max(moves, key=abs)
         if abs(peak) >= threshold_bps:
-            restored = abs(moves[-1]) < threshold_bps / 2
+            # Relative to the peak: fees and other trades leave a residue that
+            # can exceed any fixed threshold (263 bps in the Warp attack).
+            restored = abs(moves[-1]) < abs(peak) / 10
             alerts.append(Alert(block, tx, peak, moves[-1], restored))
     return alerts
 
