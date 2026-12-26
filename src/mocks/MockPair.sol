@@ -125,7 +125,12 @@ contract MockPair {
         // Same accepted uint32 timestamp truncation as the constructor.
         // forge-lint: disable-next-line(unsafe-typecast)
         uint32 blockTimestamp = uint32(block.timestamp);
-        uint32 timeElapsed = blockTimestamp - blockTimestampLast;
+        // Must wrap, as in Uniswap V2: a checked subtraction reverts for good
+        // once the truncated timestamp rolls over.
+        uint32 timeElapsed;
+        unchecked {
+            timeElapsed = blockTimestamp - blockTimestampLast;
+        }
         if (timeElapsed > 0 && reserve0 > 0) {
             price0CumulativeLast += spotPrice0() * timeElapsed;
         }

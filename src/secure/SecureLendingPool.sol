@@ -107,7 +107,11 @@ contract SecureLendingPool {
     function _twapPrice() internal view returns (uint256) {
         if (!hasTwoObservations) revert InsufficientPriceHistory();
 
-        uint256 elapsed = lastObservation.timestamp - prevObservation.timestamp;
+        // Wraps with the pair's uint32 timestamp.
+        uint256 elapsed;
+        unchecked {
+            elapsed = uint32(lastObservation.timestamp - prevObservation.timestamp);
+        }
         if (elapsed < MIN_PERIOD) revert ObservationPeriodTooShort(elapsed, MIN_PERIOD);
 
         uint256 cumulativeDiff = lastObservation.priceCumulative - prevObservation.priceCumulative;

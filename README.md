@@ -11,7 +11,7 @@ The three case studies are backed by `forge test` passing in this repo. The
 detector and incident notes further down state their own evidence and limits.
 
 ```
-12 tests passed, 0 failed (3 test suites)
+19 tests passed, 0 failed (4 test suites)
 ```
 
 ## Why this exists
@@ -107,8 +107,10 @@ classes under test, surfaced by a generic linter instead of a hand-written
 exploit. CI enforces this split: any other finding on `src/secure/` or
 `src/mocks/` fails the build.
 
-## Detection and incident notes
+## Triage, detection and incident notes
 
+- [`docs/triage.md`](docs/triage.md): every static analysis finding judged real
+  or not, with test evidence where stated, plus what the linter missed.
 - [`detector/`](detector/README.md): flags sharp price moves in Uniswap V2
   style pools from public logs, with measured alert counts and its limits.
 - [`docs/incidents.md`](docs/incidents.md): three past incidents, how each
@@ -123,8 +125,8 @@ No deployment scripts and no mainnet fork tests against real protocols.
 This repo is an example of using AI for DeFi defense.
 
 - **Claude (Anthropic's AI)** chose the bug classes, wrote the contracts, tests,
-  detector, incident notes, CI and documentation, ran them, and found the known
-  issue below.
+  detector, triage, incident notes, CI and documentation, ran them, and found
+  the known issue below.
 - **zerovexz** directed the project: set the goal, chose what to build and
   published it.
 
