@@ -113,6 +113,8 @@ exploit. CI enforces this split: any other finding on `src/secure/` or
   or not, with test evidence where stated, plus what the linter missed.
 - [`detector/`](detector/README.md): flags sharp price moves in Uniswap V2
   style pools from public logs, with measured alert counts and its limits.
+- [`docs/alert_triage.md`](docs/alert_triage.md): every alert the detector
+  raised on real mainnet data, traced back to its transaction and judged.
 - [`docs/incidents.md`](docs/incidents.md): three past incidents, how each
   could be detected and prevented, with sources.
 
